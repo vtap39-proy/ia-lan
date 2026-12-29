@@ -82,6 +82,15 @@ Regla del plan: las opciones de una misma columna son **intercambiables y se pue
 }
 ```
 
+## `ialan-plan` (plan completo, API 2.1)
+
+Reúne en un archivo `rutina`, `plan`, `semana` y `metas`. Al cargarlo, la API copia primero el Sheet en Drive. Con **Empezar sin historial de pesos** vacía la hoja Series; no toca Evaluaciones ni Diario.
+
+- **Rutina:** `inicio` (lunes de la semana 1) y `fases` (`desde`, `hasta`, `rir`, `nombre`, `texto`, `descarga`). Por día: `calentamiento_pasos`. Por ejercicio: `carga_inicial`, `incremento_lb`, `carga_nota`, `meta`, `alterna` (con el siguiente), `aproximacion` ([% de la carga, reps]) y `paso_lb` (redondeo).
+- **HIIT:** día con `tipo: "hiit"`, `ejercicios: []` y `hiit` (`calentamiento`, `cardio.gym`, `cardio.casa`, `abdomen`, `abdomen_seg`, `cambio_seg`, `enfriamiento` y `fases` con `rondas`, `fuerte`, `suave`, `intensidad`). Se registra en Series con `ejercicio_id` `hiit_<día>`, una fila por ronda.
+- **Comidas:** `kcal` y `proteina_g` por opción; columnas con `principal: false` no cuentan para la constancia; `extras` se suman a un bloque con el campo `extra`; `suplementos` y `reglas` se muestran en la app.
+- **Diario:** `peso_kg`, `cintura_cm` y `sueno_h`.
+
 ## `ialan-export`
 
 Lo genera Coach. Contiene configuración (sin el QR), rutina activa e historial de rutinas, evaluaciones completas, plan, semana, todas las series y el diario (comidas, agua, suplementos, pasos).
@@ -102,6 +111,6 @@ Lo genera Coach. Contiene configuración (sin el QR), rutina activa e historial 
 ## API (Apps Script)
 
 - `GET ?accion=ping` · `?accion=todo&dias=N` · `?accion=qr` · `?accion=exportar`
-- `POST {accion: "sync", ops: [...]}` · `importarEvaluacion` · `guardarRutina` · `activarRutina` · `guardarSemana` · `guardarConfig` · `guardarQR`
+- `POST {accion: "sync", ops: [...]}` · `importarEvaluacion` · `guardarRutina` · `activarRutina` · `guardarSemana` · `cargarPlan` · `guardarConfig` · `guardarQR`
 
 Los POST se envían como `text/plain` para evitar el bloqueo CORS del navegador.

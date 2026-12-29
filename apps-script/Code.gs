@@ -11,7 +11,7 @@
  *   4. Copia la URL que termina en /exec: es la "llave" de tus apps. No la publiques.
  */
 
-var VERSION_API = '2.0.0';
+var VERSION_API = '2.1.0';
 
 /* ====================== HOJAS ====================== */
 var HOJAS = {
@@ -19,13 +19,15 @@ var HOJAS = {
   Evaluaciones:  ['fecha', 'peso_kg', 'grasa_kg', 'grasa_pct', 'musculo_kg', 'imc', 'grasa_visceral',
                   'cintura_cm', 'cadera_cm', 'icc', 'agua_corporal_L', 'proteina_kg', 'minerales_kg',
                   'tmb_kcal', 'puntuacion_inbody', 'presion_sis', 'presion_dia', 'diagnostico', 'fuente', 'json'],
-  PlanOpciones:  ['eval_fecha', 'id', 'columna', 'titulo', 'items', 'dias_origen'],
-  PlanSemanal:   ['dia', 'tipo', 'columna', 'ref', 'inicio', 'duracion_min'],
+  PlanOpciones:  ['eval_fecha', 'id', 'columna', 'titulo', 'items', 'dias_origen', 'kcal', 'proteina_g'],
+  PlanSemanal:   ['dia', 'tipo', 'columna', 'ref', 'inicio', 'duracion_min', 'extra'],
   Rutinas:       ['version', 'fecha', 'activa', 'nombre', 'json'],
-  Rutina:        ['version', 'dia', 'orden', 'ejercicio_id', 'ejercicio', 'series', 'reps', 'rir', 'descanso_s', 'tipo'],
+  Rutina:        ['version', 'dia', 'orden', 'ejercicio_id', 'ejercicio', 'series', 'reps', 'rir', 'descanso_s', 'tipo', 'carga_inicial_lb'],
   Series:        ['sesion_id', 'fecha', 'dia_key', 'ejercicio_id', 'ejercicio', 'serie', 'peso_lb', 'reps', 'hecha', 'terminada', 'actualizado'],
-  Diario:        ['fecha', 'comidas', 'agua_vasos', 'suplementos', 'pasos', 'notas', 'actualizado']
+  Diario:        ['fecha', 'comidas', 'agua_vasos', 'suplementos', 'pasos', 'notas', 'actualizado', 'peso_kg', 'cintura_cm', 'sueno_h']
 };
+
+var REVISADAS = {};
 
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
@@ -38,7 +40,13 @@ function hoja_(nombre) {
     sh.getRange(1, 1, sh.getMaxRows(), enc.length).setNumberFormat('@');
     sh.getRange(1, 1, 1, enc.length).setValues([enc]).setFontWeight('bold').setBackground('#fde3cc');
     sh.setFrozenRows(1);
+  } else if (!REVISADAS[nombre]) {
+    // Versiones nuevas agregan columnas al final: completa el encabezado sin tocar los datos
+    var cols = HOJAS[nombre], fila = sh.getRange(1, 1, 1, cols.length).getValues()[0];
+    if (cols.some(function (c, i) { return String(fila[i]) !== c; }))
+      sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#fde3cc');
   }
+  REVISADAS[nombre] = true;
   return sh;
 }
 
@@ -116,7 +124,8 @@ function config_() {
   leer_('Config').forEach(function (r) { c[r.clave] = r.valor; });
   return c;
 }
-function setConfig_(clave, valor) { upsert_('Config', [{ clave: clave, valor: valor }], function (o) { return o.clave; }); }
+function setConfigs_(o) { upsert_('Config', Object.keys(o).map(function (k) { return { clave: k, valor: o[k] }; }), function (r) { return r.clave; }); }
+function setConfig_(clave, valor) { var o = {}; o[clave] = valor; setConfigs_(o); }
 
 /* ====================== INSTALACIÓN ====================== */
 /** Ejecuta esta función una vez desde el editor. Crea las hojas y carga los datos iniciales. */
@@ -155,7 +164,7 @@ function guardarRutina_(rutina, activar) {
     rutina.dias.forEach(function (d) {
       d.ejercicios.forEach(function (e, i) {
         plana.push({ version: version, dia: d.nombre, orden: i + 1, ejercicio_id: e.id, ejercicio: e.nombre,
-          series: e.series, reps: e.reps, rir: e.rir, descanso_s: e.descanso_s, tipo: e.tipo });
+          series: e.series, reps: e.reps, rir: e.rir, descanso_s: e.descanso_s, tipo: e.tipo, carga_inicial_lb: e.carga_inicial });
       });
     });
     escribirTodo_('Rutina', plana);
@@ -175,18 +184,48 @@ function importarEvaluacion_(ev) {
   var fila = { fecha: ev.fecha, diagnostico: ev.diagnostico || '', fuente: ev.fuente || '', json: ev };
   HOJAS.Evaluaciones.forEach(function (k) { if (m.hasOwnProperty(k)) fila[k] = m[k]; });
   upsert_('Evaluaciones', [fila], function (o) { return String(o.fecha); });
-  if (ev.plan && ev.plan.opciones && ev.plan.opciones.length) {
-    var resto = leer_('PlanOpciones').filter(function (o) { return String(o.eval_fecha) !== ev.fecha; });
-    var nuevas = ev.plan.opciones.map(function (o) {
-      return { eval_fecha: ev.fecha, id: o.id, columna: o.columna, titulo: o.titulo, items: o.items, dias_origen: (o.dias || []).join(',') };
-    });
-    escribirTodo_('PlanOpciones', resto.concat(nuevas));
-    setConfig_('plan_activo', ev.fecha);
-    setConfig_('plan_kcal', ev.plan.kcal || '');
-    setConfig_('plan_columnas', ev.plan.columnas || []);
-    if (ev.plan.agua_L) setConfig_('meta_agua_L', ev.plan.agua_L);
-  }
+  if (ev.plan && ev.plan.opciones && ev.plan.opciones.length) guardarPlan_(ev.plan, ev.fecha);
   return ev.fecha;
+}
+
+/** Guarda un plan alimenticio y lo deja activo. La fecha lo identifica. */
+function guardarPlan_(plan, fecha) {
+  var resto = leer_('PlanOpciones').filter(function (o) { return String(o.eval_fecha) !== fecha; });
+  var nuevas = plan.opciones.map(function (o) {
+    return { eval_fecha: fecha, id: o.id, columna: o.columna, titulo: o.titulo, items: o.items, dias_origen: (o.dias || []).join(','),
+      kcal: o.kcal, proteina_g: o.proteina_g };
+  });
+  escribirTodo_('PlanOpciones', resto.concat(nuevas));
+  var c = { plan_activo: fecha, plan_kcal: plan.kcal || '', plan_proteina_g: plan.proteina_g || '', plan_columnas: plan.columnas || [],
+    plan_extras: plan.extras || [], plan_suplementos: plan.suplementos || [], plan_reglas: plan.reglas || [] };
+  if (plan.agua_L) c.meta_agua_L = plan.agua_L;
+  setConfigs_(c);
+}
+
+/** Copia completa del Sheet en tu Drive. */
+function respaldar_() {
+  SpreadsheetApp.flush();
+  var n = 'IA-lan respaldo ' + ahora_().replace('T', ' ').slice(0, 16);
+  return { nombre: n, url: ss_().copy(n).getUrl() };
+}
+
+/**
+ * Carga un plan completo: rutina, comidas, semana y metas.
+ * Siempre hace primero una copia del Sheet; si la copia falla, no cambia nada.
+ * Con reiniciar = true deja vacío el registro de series. No toca evaluaciones ni diario.
+ */
+function cargarPlan_(p, reiniciar) {
+  if (!p || p.tipo !== 'ialan-plan' || !p.fecha || !p.rutina || !p.rutina.dias || !p.plan || !p.plan.opciones || !p.semana || !p.semana.bloques)
+    throw new Error('El archivo no es un plan completo de IA-lan.');
+  var resp = respaldar_();
+  p.rutina.version = null;                       // siempre entra como versión nueva
+  var version = guardarRutina_(p.rutina, true);
+  guardarPlan_(p.plan, p.fecha);
+  p.semana.eval_fecha = p.fecha;
+  guardarSemana_(p.semana);
+  if (p.metas) setConfigs_(p.metas);
+  if (reiniciar) escribirTodo_('Series', []);
+  return { version: version, respaldo: resp };
 }
 
 function guardarSemana_(semana) {
@@ -208,15 +247,17 @@ function todo_(dias) {
     rutinas: leer_('Rutinas').map(function (r) { return { version: r.version, fecha: r.fecha, activa: bool_(r.activa), nombre: r.nombre }; }),
     evaluaciones: leer_('Evaluaciones').map(function (e) { var o = {}; Object.keys(e).forEach(function (k) { if (k !== 'json') o[k] = e[k]; }); return o; }),
     plan: {
-      eval_fecha: plan, kcal: c.plan_kcal, columnas: json_(c.plan_columnas, []),
+      eval_fecha: plan, kcal: c.plan_kcal, proteina_g: c.plan_proteina_g, columnas: json_(c.plan_columnas, []),
+      extras: json_(c.plan_extras, []), suplementos: json_(c.plan_suplementos, []), reglas: json_(c.plan_reglas, []),
       opciones: leer_('PlanOpciones').filter(function (o) { return String(o.eval_fecha) === plan; })
-        .map(function (o) { return { id: o.id, columna: o.columna, titulo: o.titulo, items: json_(o.items, []), dias: String(o.dias_origen).split(',') }; })
+        .map(function (o) { return { id: o.id, columna: o.columna, titulo: o.titulo, items: json_(o.items, []), dias: String(o.dias_origen).split(','), kcal: Number(o.kcal) || 0, proteina_g: Number(o.proteina_g) || 0 }; })
     },
     semana: leer_('PlanSemanal').map(function (b) { b.dia = Number(b.dia); b.duracion_min = Number(b.duracion_min); return b; }),
     series: leer_('Series').filter(function (s) { return !desde || String(s.fecha) >= desde; })
       .map(function (s) { s.serie = Number(s.serie); s.hecha = bool_(s.hecha); s.terminada = bool_(s.terminada); return s; }),
     diario: leer_('Diario').filter(function (r) { return !desde || String(r.fecha) >= desde; })
-      .map(function (r) { r.comidas = json_(r.comidas, {}); r.suplementos = json_(r.suplementos, {}); r.agua_vasos = Number(r.agua_vasos) || 0; r.pasos = Number(r.pasos) || 0; return r; })
+      .map(function (r) { r.comidas = json_(r.comidas, {}); r.suplementos = json_(r.suplementos, {}); r.agua_vasos = Number(r.agua_vasos) || 0; r.pasos = Number(r.pasos) || 0;
+        r.peso_kg = Number(r.peso_kg) || 0; r.cintura_cm = Number(r.cintura_cm) || 0; r.sueno_h = Number(r.sueno_h) || 0; return r; })
   };
 }
 
@@ -290,6 +331,7 @@ function doPost(e) {
       case 'guardarRutina': r = { version: guardarRutina_(b.rutina, b.activar !== false) }; break;
       case 'activarRutina': r = activarRutina_(b.version); break;
       case 'guardarSemana': guardarSemana_(b.semana); r = {}; break;
+      case 'cargarPlan': r = cargarPlan_(b.data, !!b.reiniciar); break;
       case 'guardarConfig': setConfig_(b.clave, b.valor); r = {}; break;
       case 'guardarQR': r = { id: guardarQR_(b.base64, b.mime) }; break;
       default: throw new Error('Acción desconocida: ' + b.accion);

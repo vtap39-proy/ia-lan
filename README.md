@@ -6,6 +6,7 @@ Sistema personal de entrenamiento y alimentación.
 |---|---|---|
 | **IA_lan** | App del celular: entreno del día con registro de pesos, comidas, agua, pasos y QR del gimnasio. Funciona sin señal. | `app/` |
 | **IA-lan-Coach** | Tablero en computadora: dashboard de progreso, carga de evaluaciones y rutinas, editor de rutina, semana de comidas en bloques y exportación para revisión. | `coach/` |
+| **Reglas** | Semana y fase del plan, carga sugerida, HIIT y avisos. Las usan las dos apps. | `comun/` |
 | **API** | Apps Script que conecta las apps con el Google Sheet (base de datos). | `apps-script/` |
 
 ## Privacidad
@@ -21,6 +22,7 @@ Este repositorio es **público**. Por eso **no contiene datos personales**:
 - [x] Etapa 1 — Base: Google Sheet + API + datos iniciales
 - [x] Etapa 2 — App IA_lan (`app/`)
 - [x] Etapa 3 — IA-lan-Coach (`coach/`)
+- [x] Plan por fases, HIIT guiado, calentamientos y cargas sugeridas (API 2.1)
 - [ ] Etapa 4 — Instalación y prueba completa
 
 ## Formatos de intercambio

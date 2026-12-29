@@ -1,8 +1,8 @@
 // IA_lan · service worker: permite abrir la app sin señal.
 // Los datos NO pasan por aquí (se guardan en el teléfono y se sincronizan con el Sheet).
-const CACHE = 'ialan-app-v1';
+const CACHE = 'ialan-app-v2';
 const ARCHIVOS = [
-  './', './index.html', './manifest.webmanifest',
+  './', './index.html', './manifest.webmanifest', '../comun/plan.js',
   '../assets/icons/icon-192.png', '../assets/icons/logo-512.png',
   '../assets/icons/maskable-512.png', '../assets/icons/apple-touch-icon.png', '../assets/icons/favicon-32.png'
 ];
