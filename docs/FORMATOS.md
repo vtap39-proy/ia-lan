@@ -4,9 +4,9 @@ Los archivos se intercambian entre Claude y IA-lan-Coach. Todos son JSON con un 
 
 ## Flujo
 
-1. **Evaluación nueva** → el PDF se sube a Claude → Claude entrega `ialan-evaluacion-AAAA-MM-DD.json` → se carga en Coach (**Cargar evaluación**).
+1. **Evaluación nueva** → el PDF se sube a Claude → Claude entrega `ialan-evaluacion-AAAA-MM-DD.json` → se carga en Coach (**Cargar archivo**).
 2. **Revisión** → Coach descarga `ialan-export-AAAA-MM-DD.json` (**Exportar para revisión**) → se sube a Claude.
-3. **Rutina nueva** → Claude entrega `ialan-rutina-vN.json` → se carga en Coach (**Cargar rutina**).
+3. **Rutina nueva** → Claude entrega `ialan-rutina-vN.json` → se carga en Coach (**Cargar archivo**). También acepta `ialan-semana`, que se abre en el tablero para revisarla antes de guardar.
 
 ## `ialan-evaluacion`
 
