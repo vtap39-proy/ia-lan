@@ -232,15 +232,19 @@ let diaEntreno = null, diaSemana = DOW, pasosFecha = HOY;
 let syncing = false, syncTimer = null, lastError = '';
 
 /* ---------------- API ---------------- */
+// Con mala señal una petición puede quedarse colgada: se corta y se reintenta después.
+async function pedir(url, op, ms){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try{ const r = await fetch(url, {...op, redirect:'follow', signal:c.signal}); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
 async function apiGet(params){
   const u = new URL(API);
   Object.entries(params||{}).forEach(([k,v]) => u.searchParams.set(k, v));
-  const r = await fetch(u.toString(), { redirect:'follow' });
-  return r.json();
+  return pedir(u.toString(), {}, 45000);
 }
 async function apiPost(body){
-  const r = await fetch(API, { method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body) });
-  return r.json();
+  return pedir(API, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body) }, 45000);
 }
 
 /* ---------------- datos locales ---------------- */
@@ -280,13 +284,14 @@ async function sincronizar(){
     if(OPS.length){
       const lote = OPS.slice();
       const r = await apiPost({ accion:'sync', ops: lote });
-      if(r && r.ok){ OPS = OPS.slice(lote.length); lsSet(K.ops, OPS); lastError=''; }
+      if(r && r.ok){ OPS = OPS.filter(o => !lote.includes(o)); lsSet(K.ops, OPS); lastError=''; }
       else lastError = (r && r.error) || 'Error al sincronizar';
     }
     const qp = lsGet(K.qrPend, false);
     if(qp){ const q = lsGet(K.qr, null); if(q){ const r = await apiPost({accion:'guardarQR', base64:q.split(',')[1], mime:'image/jpeg'}); if(r.ok) lsSet(K.qrPend, false); } }
   }catch(e){ lastError = 'Sin conexión con el Sheet'; }
   syncing = false; estado();
+  if(OPS.length) programarSync(lastError ? 60000 : 1500);   // quedó algo pendiente: reintenta solo
 }
 async function actualizar(mostrar){
   if(!API || !navigator.onLine) return false;
@@ -800,7 +805,10 @@ $('qrFile').onchange = ev => {
 };
 
 /* ---------------- arranque ---------------- */
-if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator && window.isSecureContext) {
+  if(navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => toast('Versión nueva lista. Cierra y abre la app.'));
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 if(!API || !D) renderSetup(); else iniciar();
 </script>
 </body>
