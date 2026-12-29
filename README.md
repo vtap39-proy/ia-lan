@@ -19,7 +19,7 @@ Este repositorio es **público**. Por eso **no contiene datos personales**:
 ## Estado
 
 - [x] Etapa 1 — Base: Google Sheet + API + datos iniciales
-- [ ] Etapa 2 — App IA_lan
+- [x] Etapa 2 — App IA_lan (`app/`)
 - [ ] Etapa 3 — IA-lan-Coach
 - [ ] Etapa 4 — Instalación y prueba completa
 
